@@ -27,27 +27,36 @@ While you create a reminder, the keyboard switches to a single **❌ Bekor qilis
 
 ## Setup
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the token.
-2. `cp .env.example .env` and put the token in `BOT_TOKEN`.
-
-### Run with Docker (recommended)
+Needs Go 1.26+ and `make`. Get a bot token from [@BotFather](https://t.me/BotFather), then:
 
 ```sh
-docker compose up -d --build
-docker compose logs -f bot
+cp .env.example .env   # put the token in BOT_TOKEN
+make run               # run locally against a local Redis
 ```
 
-Redis runs with AOF persistence on a named volume, so reminders survive restarts of both the bot and Redis.
+`make help` lists all targets.
 
-### Run locally
+## Deploy (alwaysdata)
 
-Needs Go 1.26+ and a running Redis.
+alwaysdata kills compiles and has no Docker or systemd. So the binary is built locally, and both processes run as **services** that you start in the panel (**Advanced → Services**):
+
+| Service | Command | Working directory | Monitoring command |
+|---|---|---|---|
+| `redis` | `./redis-server redis.conf` | `/home/saidkamol/redis` | `./check.sh` |
+| `notify-me-bot` | `./notify-me` | `/home/saidkamol/notify-me-bot` | — |
+
+- **Redis** is a statically built 7.2 in `~/redis`. It listens on port 8300 with a password and AOF persistence.
+- **The bot** reads `~/notify-me-bot/.env` on the server: `REDIS_ADDR=services-saidkamol.alwaysdata.net:8300` plus the password.
+
+Common tasks (they use the `notify-me-bot` SSH alias from `~/.ssh/config`):
 
 ```sh
-go run .
+make deploy        # build, git pull on the server, upload the binary
+                   # then restart the notify-me-bot service in the panel
+make redis-check   # is Redis answering?
+make logs          # tail service logs
+make ssh           # shell in the project dir on the server
 ```
-
-If you use your system Redis, turn on persistence (`appendonly yes` in `redis.conf`). Otherwise reminders are lost when Redis restarts.
 
 ## Configuration
 
@@ -81,6 +90,6 @@ Fired one-time reminders are kept for 24h so Snooze still works, then expire.
 
 ## Notes
 
-- Run **one** bot instance per token. The scheduler assumes it is the only one.
+- Run **one** bot instance per token. Stop any local `make run` while the alwaysdata service is up. The scheduler assumes it is the only one.
 - If the bot crashes right after sending a notification, the user may get that notification twice. It is never lost.
 - An unfinished dialog is kept in memory and is lost on restart. Saved reminders are not.
